@@ -2,7 +2,7 @@
 # HaVeWa on Proxmox VE: an unprivileged Debian container with PostgreSQL, Node and the app in it.
 #
 # Run it on the PVE host as root:
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/fgilde/hausverwaltung/main/deploy/proxmox/havewa.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/jgprcht/havewa/main/deploy/proxmox/havewa.sh)"
 #
 # No Docker in the container. Docker inside an unprivileged LXC starts nothing on a current Proxmox:
 # runc writes net.ipv4.ip_unprivileged_port_start, and /proc/sys is read-only in there. A privileged
@@ -20,14 +20,14 @@ set -euo pipefail
 
 CTID="${CTID:-}"
 HOSTNAME_="${HOSTNAME_:-havewa}"
-DISK_GB="${DISK_GB:-12}"
+DISK_GB="${DISK_GB:-32}" # 14 daily backups with all documents need room
 RAM_MB="${RAM_MB:-4096}"
 CORES="${CORES:-2}"
 BRIDGE="${BRIDGE:-vmbr0}"
 STORAGE="${STORAGE:-local-lvm}"
 TEMPLATE_STORAGE="${TEMPLATE_STORAGE:-local}"
 PORT="${PORT:-3010}"
-INSTALLER="${INSTALLER:-https://raw.githubusercontent.com/fgilde/hausverwaltung/main/deploy/proxmox/install.sh}"
+INSTALLER="${INSTALLER:-https://raw.githubusercontent.com/jgprcht/havewa/main/deploy/proxmox/install.sh}"
 
 die() { echo "havewa: $*" >&2; exit 1; }
 note() { echo "==> $*"; }
@@ -73,7 +73,7 @@ for pattern in debian-13-standard debian-12-standard; do
       --cores "$CORES" --memory "$RAM_MB" --swap 512 \
       --rootfs "${STORAGE}:${DISK_GB}" \
       --net0 "name=eth0,bridge=${BRIDGE},ip=dhcp" \
-      --unprivileged 1 --onboot 1 >/dev/null 2>&1; then
+      --unprivileged 1 --features nesting=1 --onboot 1 >/dev/null; then # systemd in Debian 13 needs nesting
     CREATED=1
     break
   fi

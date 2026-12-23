@@ -5,7 +5,7 @@
 # Runs on its own as well as from havewa.sh, which is what makes it testable by hand -- on a plain
 # Debian VM, in an LXC container, on a Raspberry Pi:
 #
-#   curl -fsSL https://raw.githubusercontent.com/fgilde/hausverwaltung/main/deploy/proxmox/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/jgprcht/havewa/main/deploy/proxmox/install.sh | bash
 #
 # No Docker. Docker inside an unprivileged LXC container starts nothing on a current Proxmox: runc
 # writes net.ipv4.ip_unprivileged_port_start and /proc/sys is read-only in there, so even hello-world
@@ -20,7 +20,8 @@ PORT="${HAVEWA_PORT:-3010}"
 INSTALL_DIR="/opt/havewa"
 DATA_DIR="${HAVEWA_DATA_DIR:-/var/lib/havewa}"
 ENV_FILE="/etc/havewa.env"
-REPO="fgilde/hausverwaltung"
+REPO="${HAVEWA_REPO:-jgprcht/havewa}" # own version; upstream: fgilde/hausverwaltung
+REF="${HAVEWA_REF:-main}" # branch to build when the repository has no image builds
 DB_NAME="havewa"
 DB_USER="havewa"
 
@@ -34,7 +35,8 @@ note "packages"
 apt-get update -qq
 # openssl is what the Prisma query engine wants; postgresql is the database this app cannot do without.
 apt-get install -y -qq --no-install-recommends \
-  ca-certificates curl gnupg git openssl tar postgresql >/dev/null
+  ca-certificates curl gnupg git openssl tar postgresql \
+  ocrmypdf tesseract-ocr-deu tesseract-ocr-eng >/dev/null # text recognition for scans, as in the Docker image
 
 if ! command -v node >/dev/null 2>&1 || [ "$(node --version | sed 's/^v\([0-9]*\).*/\1/')" -lt 22 ]; then
   note "installing Node 24"
@@ -69,11 +71,11 @@ note "finding the current release"
 # the commit of the newest successful image build on main. Version shown = package.json + build,
 # e.g. 0.4.2.170. Releases are also tagged (v0.4.2), see CHANGELOG.md.
 RUN="$(curl -fsSL "https://api.github.com/repos/${REPO}/actions/workflows/docker-publish.yml/runs?branch=main&status=success&per_page=1" || true)"
-APP_SHA="$(printf '%s' "$RUN" | grep -o '"head_sha": *"[0-9a-f]*"' | head -1 | sed 's/.*"\([0-9a-f]*\)"$/\1/')"
-APP_BUILD="$(printf '%s' "$RUN" | grep -o '"run_number": *[0-9]*' | head -1 | sed 's/[^0-9]//g')"
-if [ -z "$APP_SHA" ] || [ -z "$APP_BUILD" ]; then
-  # GitHub API not reachable or rate limited: newest commit on main, without a build number.
-  APP_SHA="main"
+APP_SHA="$(printf '%s' "$RUN" | grep -o '"head_sha": *"[0-9a-f]*"' | head -1 | sed 's/.*"\([0-9a-f]*\)"$/\1/')" || true # no match is no error (pipefail)
+APP_BUILD="$(printf '%s' "$RUN" | grep -o '"run_number": *[0-9]*' | head -1 | sed 's/[^0-9]//g')" || true
+if [ "$REF" != "main" ] || [ -z "$APP_SHA" ] || [ -z "$APP_BUILD" ]; then
+  # No image builds in this repository, GitHub API not reachable or rate limited: newest commit on the branch.
+  APP_SHA="$REF"
   APP_BUILD="dev"
 fi
 export APP_SHA APP_BUILD
