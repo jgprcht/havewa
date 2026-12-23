@@ -1,7 +1,7 @@
 import { supportsEuroExports } from "@/lib/currency";
 import { getTenantCurrency } from "@/lib/tenant-currency";
 import { getTranslations, getLocale } from "next-intl/server";
-import { requireUser } from "@/lib/rbac";
+import { requireUser, roleAllows, WRITE_ROLES } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { BankConnectButton, SyncAllButton } from "@/components/bank-sync";
 import { Pager } from "@/components/pager";
@@ -37,9 +37,10 @@ import { PartnerAssignDialog, partnerOptions } from "@/components/property-partn
 import { deletePartnerEntry } from "@/server/actions/partners";
 import { CostAccountsTab } from "@/components/cost-accounts";
 import { EaTab } from "@/components/ea-overview";
+import { ExpenseTab } from "@/components/expense-tab";
 
 // Finanzen in Reitern (#53), lange Listen seitenweise.
-const TABS = ["charges", "payments", "accounts", "mandates", "io", "chart", "ea"] as const;
+const TABS = ["charges", "payments", "expenses", "accounts", "mandates", "io", "chart", "ea"] as const;
 type Tab = (typeof TABS)[number];
 const PAGE_SIZE = 50;
 
@@ -715,6 +716,7 @@ export default async function FinancesPage({
       )}
       {/* Kontenplan und Einnahmen-Ausgaben-Übersicht (#202) */}
       {tab === "chart" && <CostAccountsTab tenantId={tenantId} />}
+      {tab === "expenses" && <ExpenseTab tenantId={tenantId} year={sp.y} canWrite={roleAllows(user.role, WRITE_ROLES)} locale={locale} currency={currency} df={df} />}
       {tab === "ea" && <EaTab tenantId={tenantId} propertyId={sp.prop} year={sp.y} group={sp.g} locale={locale} currency={currency} df={df} />}
     </div>
   );

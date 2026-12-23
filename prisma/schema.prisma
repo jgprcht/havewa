@@ -126,6 +126,7 @@ model Tenant {
   users      User[]
   properties Property[]
   persons    Person[]
+  expenses   Expense[]
 
   // KI-Konfiguration (überschreibt ENV, wenn gesetzt)
   aiProvider String? // "anthropic" | "openai" (OpenAI-kompatibel)
@@ -324,6 +325,7 @@ model Property {
   features          Json                  @default("{}") // Hausakte: Ausstattung des Gebäudes (Energieausweis, Technik)
   wohnlage          String? // Wohnlage laut Mietspiegel, gilt für alle Einheiten ohne eigene Angabe
   measures          UnitMeasure[] // Maßnahmen am Haus und in den Einheiten
+  expenses          Expense[] // Ausgabentabelle
   economicPlans     EconomicPlan[]
   ownerObligations  WegOwnerObligation[]
   reserves          Reserve[]
@@ -420,6 +422,7 @@ model Unit {
   tickets              Ticket[]
   documents            Document[]
   measures             UnitMeasure[] // Maßnahmen der Wohnungsakte (Issue 07)
+  expenses             Expense[] // Ausgabentabelle
   features             Json            @default("{}") // Ausstattung (Issue 07), Schlüssel siehe lib/unit-file
   listingText          String? // Inseratstext (Wohnungsakte), leer = aus Stammdaten erzeugen
   tenantChanges        TenantChange[] // Mieterwechsel (Issue 06)
@@ -512,6 +515,8 @@ model Person {
   importRef       String? // Nummer/ID im Quellsystem (Datenübernahme)
   owners          Owner[]
   partnerships    PropertyPartner[]
+  expensesPaid    Expense[]         @relation("ExpensePaidBy") // selbst bezahlte Ausgaben der Gesellschaft
+  expensesPrivate Expense[]         @relation("ExpenseFor") // private Ausgaben, von der Gesellschaft bezahlt
   renters         Renter[]
   residentOf      LeaseResident[]
   mandates        SepaMandate[]
@@ -1786,6 +1791,41 @@ model PartnerEntry {
   @@index([partnerId])
 }
 
+// Ausgabentabelle: jede Zeile hält fest, wer bezahlt hat und für wen.
+//   Gesellschaft für Gesellschaft → normale Ausgabe
+//   Gesellschafter für Gesellschaft → zusätzlich eingebrachtes Kapital
+//   Gesellschaft für Gesellschafter → privat: keine Ausgabe der Gesellschaft, die Person schuldet den Betrag
+model Expense {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date        DateTime
+  propertyId  String? // leer = allgemein (z. B. Gründung, Akquise)
+  property    Property?    @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  unitId      String?
+  unit        Unit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  // Konto aus dem Kontenplan wie bei CostEntry: eigenes Konto (accountId) oder Standardkonto der Kostenart (type).
+  // NoAction: ein benutztes Konto lässt sich nur inaktiv setzen, sonst ginge verloren, wofür das Geld war
+  type        CostType
+  accountId   String?
+  account     CostAccount? @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  payee       String?
+  note        String?
+  amount      Decimal      @db.Decimal(12, 2) // negativ = Rückgabe, Gutschrift oder Rückzahlung
+  // leer = Gesellschaft. NoAction statt SetNull: sonst würde aus einer Auslage beim Löschen der Person
+  // stillschweigend eine Zahlung der Gesellschaft
+  paidById    String?
+  paidBy      Person?      @relation("ExpensePaidBy", fields: [paidById], references: [id], onDelete: NoAction)
+  isPrivate   Boolean      @default(false)
+  forPersonId String? // nur bei isPrivate; leer = noch offen, für wen
+  forPerson   Person?      @relation("ExpenseFor", fields: [forPersonId], references: [id], onDelete: NoAction)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @default(now()) @updatedAt
+
+  @@index([tenantId, date])
+  @@index([propertyId])
+}
+
 // Vorgang je Einheit: altes und neues Mietverhältnis, Termine, Checkliste (Aufgaben) und Übergabeprotokolle.
 model TenantChange {
   id             String             @id @default(cuid())
@@ -1913,6 +1953,7 @@ model CostAccount {
   active       Boolean             @default(true)
   costs        CostEntry[]
   rules        ExpenseRule[]
+  expenses     Expense[] // Ausgabentabelle
   createdAt    DateTime            @default(now())
 
   @@unique([tenantId, number])
