@@ -20,11 +20,12 @@ const GILDE_LOGO = "https://www.gilde.org/gilde/logo.svg";
 
 export function InfoDrawer({ tenantName }: { tenantName: string }) {
   const t = useTranslations("about");
+  const own = useTranslations("own");
 
   const links = [
     { href: DOCS_URL, icon: BookOpen, label: t("docs") },
     { href: SITE_URL, icon: Globe, label: t("website") },
-    { href: SOURCE_URL, icon: Code, label: t("source") },
+    { href: SOURCE_URL, icon: Code, label: own("source") },
   ];
 
   return (

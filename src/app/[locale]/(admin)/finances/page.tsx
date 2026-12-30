@@ -1,7 +1,7 @@
 import { supportsEuroExports } from "@/lib/currency";
 import { getTenantCurrency } from "@/lib/tenant-currency";
 import { getTranslations, getLocale } from "next-intl/server";
-import { requireUser, roleAllows, WRITE_ROLES } from "@/lib/rbac";
+import { requireUser } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { BankConnectButton, SyncAllButton } from "@/components/bank-sync";
 import { Pager } from "@/components/pager";
@@ -27,6 +27,7 @@ import {
 } from "@/components/finance-dialogs";
 import { ExpenseRulesCard } from "@/components/expense-rules";
 import { DeleteButton } from "@/components/delete-button";
+import { ExpenseTab } from "@/components/expense-tab";
 import { DunningDialog } from "@/components/dunning-dialog";
 import { configuredProviders } from "@/server/letters";
 import { PaymentEditDialog } from "@/components/payment-dialog-edit";
@@ -37,10 +38,9 @@ import { PartnerAssignDialog, partnerOptions } from "@/components/property-partn
 import { deletePartnerEntry } from "@/server/actions/partners";
 import { CostAccountsTab } from "@/components/cost-accounts";
 import { EaTab } from "@/components/ea-overview";
-import { ExpenseTab } from "@/components/expense-tab";
 
 // Finanzen in Reitern (#53), lange Listen seitenweise.
-const TABS = ["charges", "payments", "expenses", "accounts", "mandates", "io", "chart", "ea"] as const;
+const TABS = ["charges", "payments", "accounts", "mandates", "io", "chart", "ea"] as const;
 type Tab = (typeof TABS)[number];
 const PAGE_SIZE = 50;
 
@@ -78,7 +78,7 @@ export default async function FinancesPage({
   // Such-/Filterkriterien der Transaktionen (#62)
   const txnFilter: TxnFilter = { acc: sp.acc, from: sp.from, to: sp.to, min: sp.min, max: sp.max, dir: sp.dir, q: sp.q };
   const txnFiltered = Object.values(txnFilter).some(Boolean);
-  const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "charges";
+  const tab: Tab | "expenses" = sp.tab === "expenses" || (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "charges";
   const page = Math.max(1, Number(sp.page) || 1);
   // Sortierung per Spaltenkopf (DataTable im Server-Modus), gilt über alle Seiten
   const sort = parseSort(sp.sort);
@@ -257,7 +257,7 @@ export default async function FinancesPage({
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-b">
         <div className="flex flex-wrap gap-1">
-          {TABS.map((tb) => (
+          {TABS.flatMap((tb): (Tab | "expenses")[] => (tb === "payments" ? [tb, "expenses"] : [tb])).map((tb) => (
             <Link
               key={tb}
               href={href(tb)}
@@ -266,7 +266,7 @@ export default async function FinancesPage({
                 tab === tb ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {t(`finances.tab_${tb}`)}
+              {tb === "expenses" ? t("own.tabExpenses") : t(`finances.tab_${tb}`)}
             </Link>
           ))}
         </div>
@@ -716,7 +716,7 @@ export default async function FinancesPage({
       )}
       {/* Kontenplan und Einnahmen-Ausgaben-Übersicht (#202) */}
       {tab === "chart" && <CostAccountsTab tenantId={tenantId} />}
-      {tab === "expenses" && <ExpenseTab tenantId={tenantId} year={sp.y} canWrite={roleAllows(user.role, WRITE_ROLES)} locale={locale} currency={currency} df={df} />}
+      {tab === "expenses" && <ExpenseTab tenantId={tenantId} year={sp.y} role={user.role} locale={locale} currency={currency} df={df} />}
       {tab === "ea" && <EaTab tenantId={tenantId} propertyId={sp.prop} year={sp.y} group={sp.g} locale={locale} currency={currency} df={df} />}
     </div>
   );

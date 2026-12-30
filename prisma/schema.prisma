@@ -118,6 +118,7 @@ enum Currency {
 // Mandant = Verwaltungsfirma. Jede Domänen-Zeile trägt tenantId.
 model Tenant {
   id         String     @id @default(cuid())
+  expenses   Expense[]
   name       String
   address    String? // Anschrift der Verwaltung (z. B. Wohnungsgeberbestätigung, #41)
   phone      String? // optionale Telefonnummer, auf Briefen und Dokumenten (#76)
@@ -126,7 +127,6 @@ model Tenant {
   users      User[]
   properties Property[]
   persons    Person[]
-  expenses   Expense[]
 
   // KI-Konfiguration (überschreibt ENV, wenn gesetzt)
   aiProvider String? // "anthropic" | "openai" (OpenAI-kompatibel)
@@ -285,6 +285,7 @@ model ApiToken {
 
 model Property {
   id                String                @id @default(cuid())
+  expenses          Expense[] // Ausgabentabelle
   tenantId          String
   tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name              String
@@ -325,7 +326,6 @@ model Property {
   features          Json                  @default("{}") // Hausakte: Ausstattung des Gebäudes (Energieausweis, Technik)
   wohnlage          String? // Wohnlage laut Mietspiegel, gilt für alle Einheiten ohne eigene Angabe
   measures          UnitMeasure[] // Maßnahmen am Haus und in den Einheiten
-  expenses          Expense[] // Ausgabentabelle
   economicPlans     EconomicPlan[]
   ownerObligations  WegOwnerObligation[]
   reserves          Reserve[]
@@ -399,6 +399,7 @@ model Building {
 
 model Unit {
   id                   String          @id @default(cuid())
+  expenses             Expense[] // Ausgabentabelle
   tenantId             String
   label                String
   type                 UnitType        @default(WOHNUNG)
@@ -422,7 +423,6 @@ model Unit {
   tickets              Ticket[]
   documents            Document[]
   measures             UnitMeasure[] // Maßnahmen der Wohnungsakte (Issue 07)
-  expenses             Expense[] // Ausgabentabelle
   features             Json            @default("{}") // Ausstattung (Issue 07), Schlüssel siehe lib/unit-file
   listingText          String? // Inseratstext (Wohnungsakte), leer = aus Stammdaten erzeugen
   tenantChanges        TenantChange[] // Mieterwechsel (Issue 06)
@@ -500,6 +500,8 @@ enum PersonType {
 
 model Person {
   id              String            @id @default(cuid())
+  expensesPaid    Expense[]         @relation("ExpensePaidBy") // selbst bezahlte Ausgaben der Gesellschaft
+  expensesPrivate Expense[]         @relation("ExpenseFor") // private Ausgaben, von der Gesellschaft bezahlt
   tenantId        String
   tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   firstName       String
@@ -515,8 +517,6 @@ model Person {
   importRef       String? // Nummer/ID im Quellsystem (Datenübernahme)
   owners          Owner[]
   partnerships    PropertyPartner[]
-  expensesPaid    Expense[]         @relation("ExpensePaidBy") // selbst bezahlte Ausgaben der Gesellschaft
-  expensesPrivate Expense[]         @relation("ExpenseFor") // private Ausgaben, von der Gesellschaft bezahlt
   renters         Renter[]
   residentOf      LeaseResident[]
   mandates        SepaMandate[]
@@ -1944,6 +1944,7 @@ model MeasureCost {
 // Abrechnung und Anlage V rechnen weiter über die Kostenart.
 model CostAccount {
   id           String              @id @default(cuid())
+  expenses     Expense[] // Ausgabentabelle
   tenantId     String
   number       Int?
   name         String
@@ -1953,7 +1954,6 @@ model CostAccount {
   active       Boolean             @default(true)
   costs        CostEntry[]
   rules        ExpenseRule[]
-  expenses     Expense[] // Ausgabentabelle
   createdAt    DateTime            @default(now())
 
   @@unique([tenantId, number])

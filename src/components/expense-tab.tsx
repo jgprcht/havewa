@@ -8,20 +8,21 @@ import { accountChoice, accountLabel, accountOptions } from "@/lib/cost-account"
 import { FOR_COMPANY, FOR_OPEN } from "@/lib/expenses";
 import { money } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { roleAllows, WRITE_ROLES } from "@/lib/rbac";
 import { loadCapital } from "@/server/expenses";
 
 /** Ausgabentabelle mit eingebrachtem Kapital und privaten Ausgaben je Gesellschafter. */
 export async function ExpenseTab({
   tenantId,
   year: yearParam,
-  canWrite,
+  role,
   locale,
   currency,
   df,
 }: {
   tenantId: string;
   year?: string;
-  canWrite: boolean;
+  role: string;
   locale: string;
   currency: string;
   df: string;
@@ -167,7 +168,7 @@ export async function ExpenseTab({
             }))}
             accounts={accounts}
             people={people}
-            canWrite={canWrite}
+            canWrite={roleAllows(role, WRITE_ROLES)}
             fmt={{ locale, currency, df }}
           />
         </CardContent>
