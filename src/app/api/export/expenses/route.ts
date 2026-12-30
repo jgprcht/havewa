@@ -1,10 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { auth } from "@/auth";
 import { actingTenantId } from "@/lib/acting-tenant";
-import { accountLabel } from "@/lib/cost-account";
+import { accountLabel, typeLabelWith } from "@/lib/cost-account";
 import { roleAllows } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { toCsv, csvResponse } from "@/lib/csv";
+import { loadCostTypes } from "@/server/cost-types";
 
 // Ausgabentabelle als CSV, ein Jahr oder alle.
 export async function GET(req: Request) {
@@ -15,6 +16,7 @@ export async function GET(req: Request) {
   const tenantId = await actingTenantId(session.user);
   const year = Number(new URL(req.url).searchParams.get("year")) || null;
   const t = await getTranslations({ locale: "de" });
+  const typeLabel = typeLabelWith(await loadCostTypes(tenantId), (k) => t(`costType.${k}`));
   const person = { select: { firstName: true, lastName: true } } as const;
   const list = await prisma.expense.findMany({
     where: { tenantId, ...(year ? { date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } } : {}) },
@@ -26,7 +28,7 @@ export async function GET(req: Request) {
     e.date.toISOString().slice(0, 10),
     e.property?.name ?? "",
     e.unit?.label ?? "",
-    e.account ? accountLabel(e.account) : t(`costType.${e.type}`),
+    e.account ? accountLabel(e.account) : typeLabel(e.type),
     e.payee ?? "",
     e.note ?? "",
     e.paidBy ? full(e.paidBy) : t("expenses.company"),

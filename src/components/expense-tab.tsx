@@ -9,6 +9,7 @@ import { FOR_COMPANY, FOR_OPEN } from "@/lib/expenses";
 import { money } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { roleAllows, WRITE_ROLES } from "@/lib/rbac";
+import { loadCostTypes } from "@/server/cost-types";
 import { loadCapital } from "@/server/expenses";
 
 /** Ausgabentabelle mit eingebrachtem Kapital und privaten Ausgaben je Gesellschafter. */
@@ -22,7 +23,7 @@ export async function ExpenseTab({
 }: {
   tenantId: string;
   year?: string;
-  role: string;
+  role: Parameters<typeof roleAllows>[0];
   locale: string;
   currency: string;
   df: string;
@@ -32,7 +33,7 @@ export async function ExpenseTab({
   const now = new Date().getUTCFullYear();
   const all = yearParam === "all";
   const year = Number(yearParam) || now;
-  const [list, capital, properties, persons, costAccounts, range] = await Promise.all([
+  const [list, capital, properties, persons, costAccounts, costTypes, range] = await Promise.all([
     prisma.expense.findMany({
       where: { tenantId, ...(all ? {} : { date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } }) },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -45,6 +46,7 @@ export async function ExpenseTab({
     }),
     prisma.person.findMany({ where: { tenantId }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
     prisma.costAccount.findMany({ where: { tenantId }, select: { id: true, number: true, name: true, costType: true, active: true } }),
+    loadCostTypes(tenantId),
     prisma.expense.aggregate({ where: { tenantId }, _min: { date: true }, _max: { date: true } }),
   ]);
   const m = (x: number) => money(x, locale, currency);
@@ -55,7 +57,7 @@ export async function ExpenseTab({
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
   // Gleiche Auswahl wie bei den Kostenpositionen; inaktive Konten bleiben an alten Zeilen lesbar
   const own = new Map(costAccounts.map((a) => [`acc:${a.id}`, a]));
-  const accounts = accountOptions(costAccounts.map((a) => ({ ...a, active: true })), (k) => tType(k)).map((o) => {
+  const accounts = accountOptions(costAccounts.map((a) => ({ ...a, active: true })), (k) => tType(k), null, costTypes).map((o) => {
     const a = own.get(o.value);
     return { value: o.value, label: a ? accountLabel(a) : o.label, option: o.label, active: a?.active ?? true };
   });

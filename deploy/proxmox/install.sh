@@ -20,8 +20,10 @@ PORT="${HAVEWA_PORT:-3010}"
 INSTALL_DIR="/opt/havewa"
 DATA_DIR="${HAVEWA_DATA_DIR:-/var/lib/havewa}"
 ENV_FILE="/etc/havewa.env"
-REPO="${HAVEWA_REPO:-jgprcht/havewa}" # own version; upstream: fgilde/hausverwaltung
-REF="${HAVEWA_REF:-main}" # branch to build when the repository has no image builds
+REPO="fgilde/hausverwaltung"
+# Our own changes, merged on top of the current release on every run. HAVEWA_OWN=none installs the original only.
+OWN="${HAVEWA_OWN:-jgprcht/havewa}"
+OWN_REF="${HAVEWA_OWN_REF:-main}"
 DB_NAME="havewa"
 DB_USER="havewa"
 
@@ -73,9 +75,9 @@ note "finding the current release"
 RUN="$(curl -fsSL "https://api.github.com/repos/${REPO}/actions/workflows/docker-publish.yml/runs?branch=main&status=success&per_page=1" || true)"
 APP_SHA="$(printf '%s' "$RUN" | grep -o '"head_sha": *"[0-9a-f]*"' | head -1 | sed 's/.*"\([0-9a-f]*\)"$/\1/')" || true # no match is no error (pipefail)
 APP_BUILD="$(printf '%s' "$RUN" | grep -o '"run_number": *[0-9]*' | head -1 | sed 's/[^0-9]//g')" || true
-if [ "$REF" != "main" ] || [ -z "$APP_SHA" ] || [ -z "$APP_BUILD" ]; then
-  # No image builds in this repository, GitHub API not reachable or rate limited: newest commit on the branch.
-  APP_SHA="$REF"
+if [ -z "$APP_SHA" ] || [ -z "$APP_BUILD" ]; then
+  # GitHub API not reachable or rate limited: newest commit on main, without a build number.
+  APP_SHA="main"
   APP_BUILD="dev"
 fi
 export APP_SHA APP_BUILD
@@ -83,9 +85,20 @@ export APP_SHA APP_BUILD
 note "building ${APP_SHA:0:7} (this takes a few minutes)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "https://github.com/${REPO}/archive/${APP_SHA}.tar.gz" -o "$TMP/src.tar.gz"
-mkdir -p "$TMP/src"
-tar xzf "$TMP/src.tar.gz" -C "$TMP/src" --strip-components=1
+# With history, not as an archive: merging our changes needs the common base.
+git clone -q --single-branch --branch main "https://github.com/${REPO}.git" "$TMP/src"
+[ "$APP_SHA" = "main" ] || git -C "$TMP/src" reset -q --hard "$APP_SHA"
+APP_SHA="$(git -C "$TMP/src" rev-parse HEAD)"
+if [ "$OWN" != "none" ]; then
+  note "adding our own changes from ${OWN}"
+  git -C "$TMP/src" fetch -q "https://github.com/${OWN}.git" "$OWN_REF"
+  if ! git -C "$TMP/src" -c user.name=havewa -c user.email=havewa@localhost merge -q --no-edit FETCH_HEAD >/dev/null 2>&1; then
+    echo "havewa: the current release and our own changes collide in:" >&2
+    git -C "$TMP/src" diff --name-only --diff-filter=U >&2
+    die "nothing was changed, the installed version keeps running"
+  fi
+fi
+rm -rf "$TMP/src/.git"
 VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$TMP/src/package.json" | head -1)"
 case "$APP_BUILD" in
   *[!0-9]*) VERSION="${VERSION}-${APP_BUILD}" ;;

@@ -80,7 +80,7 @@ export default async function FinancesPage({
   // Such-/Filterkriterien der Transaktionen (#62)
   const txnFilter: TxnFilter = { acc: sp.acc, from: sp.from, to: sp.to, min: sp.min, max: sp.max, dir: sp.dir, q: sp.q, flag: sp.flag, month: sp.month };
   const txnFiltered = Object.values(txnFilter).some(Boolean);
-  const tab: Tab | "expenses" = sp.tab === "expenses" || (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "charges";
+  const tab: Tab | "expenses" = sp.tab === "expenses" || (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab | "expenses") : "charges";
   const page = Math.max(1, Number(sp.page) || 1);
   // Sortierung per Spaltenkopf (DataTable im Server-Modus), gilt über alle Seiten
   const sort = parseSort(sp.sort);
@@ -265,7 +265,7 @@ export default async function FinancesPage({
           {TABS.flatMap((tb): (Tab | "expenses")[] => (tb === "payments" ? [tb, "expenses"] : [tb])).map((tb) => (
             <Link
               key={tb}
-              href={href(tb)}
+              href={href(tb as Tab)}
               className={cn(
                 "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
                 tab === tb ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
